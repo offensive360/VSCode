@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
-import { COMMANDS, VIEWS, EXTENSION_NAME, DIAGNOSTIC_SOURCE } from './constants';
+import { COMMANDS, VIEWS, EXTENSION_NAME, DIAGNOSTIC_SOURCE, SEVERITY_ORDER } from './constants';
 import { VulnerabilityItem } from './types';
 import { ScanService } from './services/scanService';
 import { FileService } from './services/fileService';
@@ -56,7 +56,11 @@ export function activate(context: vscode.ExtensionContext) {
 
     // Helper: process scan results
     function handleScanResults(response: any, basePath: string) {
-        if (!response) { return; }
+        if (!response) {
+            // A failed or cancelled scan must not leave the status bar on "Scanning...".
+            updateStatusBar(diagnosticManager.totalCount, false);
+            return;
+        }
 
         const vulns = response.vulnerabilities || [];
         if (vulns.length === 0) {
@@ -66,6 +70,7 @@ export function activate(context: vscode.ExtensionContext) {
             diagnosticManager.processVulnerabilities(vulns, basePath);
             const counts = diagnosticManager.getCountBySeverity();
             const summary = Array.from(counts.entries())
+                .sort(([a], [b]) => (SEVERITY_ORDER[a] ?? 99) - (SEVERITY_ORDER[b] ?? 99))
                 .map(([level, count]) => `${count} ${level}`)
                 .join(', ');
             vscode.window.showWarningMessage(`${EXTENSION_NAME}: Found ${vulns.length} findings (${summary})`);

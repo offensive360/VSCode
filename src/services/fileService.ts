@@ -196,6 +196,27 @@ export class FileService {
     }
 
     /**
+     * Canonical form of an ignore entry, used for matching only: path separators are unified and the
+     * false-positive marker ("__FP" or "__FP:<reason>") is removed. The file keeps what was written.
+     */
+    canonicalIgnoreKey(entry: string): string {
+        const m = entry.match(/^(.*?)__(\d+:\d+)__(.*?)(?:__FP(?::.*)?)?$/);
+        if (!m) { return entry; }
+        return `${m[1].replace(/\\/g, '/')}__${m[2]}__${m[3]}`;
+    }
+
+    /**
+     * Ignore entries in canonical form, for matching against scan results.
+     */
+    readIgnoreKeys(): Set<string> {
+        const keys = new Set<string>();
+        for (const entry of this.readIgnoreEntries()) {
+            keys.add(this.canonicalIgnoreKey(entry));
+        }
+        return keys;
+    }
+
+    /**
      * Add an entry to the ignore file.
      */
     addIgnoreEntry(entry: string): void {

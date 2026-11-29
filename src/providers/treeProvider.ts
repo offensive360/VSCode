@@ -56,7 +56,7 @@ export class VulnerabilityTreeProvider implements vscode.TreeDataProvider<TreeEl
         }
 
         return Array.from(severities.entries())
-            .sort(([a], [b]) => (SEVERITY_ORDER[a] || 99) - (SEVERITY_ORDER[b] || 99))
+            .sort(([a], [b]) => (SEVERITY_ORDER[a] ?? 99) - (SEVERITY_ORDER[b] ?? 99))
             .map(([severity, count]) => new SeverityGroup(severity as RiskLevel, count));
     }
 

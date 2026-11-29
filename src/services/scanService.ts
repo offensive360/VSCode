@@ -5,6 +5,7 @@ const FormData = require('form-data');
 import { API, SCAN_SOURCE_TYPE, MAX_QUEUE_WAIT_MINUTES, QUEUE_POLL_INTERVAL_SEC, EXTENSION_NAME } from '../constants';
 import { ScanResponse, ExtensionConfig, Vulnerability } from '../types';
 import { FileService } from './fileService';
+import { isTokenExpired, rejectedMessage, failureMessage, unreachableMessage, isCertificateError } from './tokenInfo';
 
 const axios = require('axios');
 
@@ -153,6 +154,9 @@ export class ScanService {
                     cancellable: true,
                 },
                 async (progress, token) => {
+                    progress.report({ message: 'Checking the access token…' });
+                    await this.preflight(config);
+
                     // === DASHBOARD-FIRST LOOKUP (v1.1.8) ===
                     // Before uploading anything, try to find an existing dashboard
                     // project whose name matches the current workspace. If found,
@@ -242,7 +246,9 @@ export class ScanService {
                             // instead of failing the scan.
                             progress.report({ message: 'Network blip — waiting for the server to finish (scan continues server-side)…' });
                             response = await this.waitForServerToFinish(config, projectName, folderPath, progress, token);
-                            if (!response) throw err;
+                            if (!response) {
+                                throw new Error('Upload connection dropped and dashboard polling is not available for this token (External tokens cannot list projects). Please retry the scan, reduce project size, or use a token with dashboard read access.');
+                            }
                         } else {
                             throw err;
                         }
@@ -300,6 +306,9 @@ export class ScanService {
                     cancellable: true,
                 },
                 async (progress, token) => {
+                    progress.report({ message: 'Checking the access token…' });
+                    await this.preflight(config);
+
                     progress.report({ message: `Scanning ${require('path').basename(filePath)}...` });
 
                     const { buffer } = await this.fileService.zipSingleFile(filePath);
@@ -324,7 +333,9 @@ export class ScanService {
                         if (err?.code === 'UPLOAD_DROPPED') {
                             progress.report({ message: 'Network blip — waiting for the server to finish (scan continues server-side)…' });
                             response = await this.waitForServerToFinish(config, projectName, require('path').dirname(filePath), progress, token);
-                            if (!response) throw err;
+                            if (!response) {
+                                throw new Error('Upload connection dropped and dashboard polling is not available for this token (External tokens cannot list projects). Please retry the scan, reduce project size, or use a token with dashboard read access.');
+                            }
                         } else {
                             throw err;
                         }
@@ -365,6 +376,14 @@ export class ScanService {
         const startedAt = Date.now();
         let lastLoggedMin = -1;
 
+        // Pre-check: if the token can't read /Project (401/403 — typical for
+        // External tokens), there's no point polling for an hour. Abort fast.
+        const canReadDashboard = await this.canListProjects(config);
+        if (!canReadDashboard) {
+            this.log('Server-completion poll: token has no dashboard read access (External token); skipping 1h poll.');
+            return null;
+        }
+
         while (Date.now() - startedAt < maxWaitMs) {
             if (token.isCancellationRequested) {
                 this.log('Server-completion poll cancelled by user.');
@@ -393,6 +412,29 @@ export class ScanService {
 
         this.log('Server-completion poll: timed out after 1h, no results visible on dashboard.');
         return null;
+    }
+
+    /**
+     * Returns true if the configured token is allowed to GET /app/api/Project
+     * (i.e. has dashboard read access). External tokens get 401/403 here, so
+     * there is no point polling the dashboard for them after an upload drop.
+     */
+    private async canListProjects(config: ExtensionConfig): Promise<boolean> {
+        try {
+            await axios({
+                url: `${config.endpoint}/app/api/Project?pageSize=1&pageNumber=1`,
+                method: 'GET',
+                httpsAgent: makeAgent(config.allowSelfSignedCerts),
+                headers: { 'Authorization': `Bearer ${config.accessToken}` },
+                timeout: 15000,
+            });
+            return true;
+        } catch (err: any) {
+            const status = err?.response?.status;
+            if (status === 401 || status === 403) return false;
+            // Other errors (network, 5xx) — assume reachable, let main poll retry.
+            return true;
+        }
     }
 
     /**
@@ -517,6 +559,50 @@ export class ScanService {
      * is wasteful — we surface a tagged error so the caller can fall back
      * to polling the dashboard for completion.
      */
+    /**
+     * v1.1.13: check the access token BEFORE zipping and uploading. A refused token used to
+     * surface as a dropped upload (the server closes the connection while the archive is still
+     * being sent), which looked like an endless scan or a network problem. One small GET to an
+     * endpoint every access token may call tells us up front, and lets us say exactly why.
+     * A refused token, an untrusted certificate or an unreachable server stops the scan with a
+     * clear message; any other HTTP answer is logged and the scan goes on.
+     */
+    private async preflight(config: ExtensionConfig): Promise<void> {
+        if (isTokenExpired(config.accessToken)) {
+            throw new Error(rejectedMessage(401, null, config.accessToken));
+        }
+        let lastErr: any;
+        for (let attempt = 1; attempt <= 2; attempt++) {
+            try {
+                await axios({
+                    url: `${config.endpoint}${API.QUEUE_POSITION}?projectName=o360-preflight`,
+                    method: 'GET',
+                    httpsAgent: makeAgent(config.allowSelfSignedCerts),
+                    headers: { 'Authorization': `Bearer ${config.accessToken}` },
+                    timeout: 15000,
+                });
+                return;
+            } catch (err: any) {
+                lastErr = err;
+                const status = err?.response?.status;
+                if (status === 401 || status === 403) {
+                    throw new Error(rejectedMessage(status, err?.response?.data, config.accessToken));
+                }
+                if (status) {
+                    // The server answered (404 on an older build, 429, 5xx...): not a token or
+                    // connectivity problem we can name, so let the scan itself decide.
+                    this.log(`Pre-flight check inconclusive (HTTP ${status}) - continuing with the scan`);
+                    return;
+                }
+                if (isCertificateError(err)) { break; }
+                this.log(`Pre-flight attempt ${attempt} got no answer (${err?.code ?? err?.message})`);
+                if (attempt < 2) { await new Promise(r => setTimeout(r, 2000)); }
+            }
+        }
+        // No HTTP answer at all after a retry: uploading the archive cannot work either.
+        throw new Error(failureMessage(lastErr, config.allowSelfSignedCerts) ?? unreachableMessage(config.endpoint, lastErr));
+    }
+
     private async postScan(config: ExtensionConfig, formData: any): Promise<ScanResponse | null> {
         const url = `${config.endpoint}${API.EXTERNAL_SCAN}`;
         const maxRetries = 3;
@@ -542,6 +628,10 @@ export class ScanService {
             } catch (err: any) {
                 lastError = err;
                 const status = err?.response?.status;
+                // A refused token is an answer, not a network problem: explain it and stop.
+                if (status === 401 || status === 403) {
+                    throw new Error(rejectedMessage(status, err?.response?.data, config.accessToken));
+                }
                 // Network drop: the server likely still processing — surface a tagged
                 // error so the caller can poll the dashboard for completion instead
                 // of re-uploading. Don't retry the upload.
