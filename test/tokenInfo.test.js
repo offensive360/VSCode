@@ -14,7 +14,7 @@ check('expired token is recognised and explained with its date', () => {
     assert.strictEqual(t.isTokenExpired(expired, now), true);
     const m = t.rejectedMessage(401, '', expired, now);
     assert.ok(m.startsWith('Your access token expired on 27 Sep 2026.'), m);
-    assert.ok(m.includes('Settings → Access Tokens'), m);
+    assert.ok(m.includes('Settings → Token'), m);
 });
 check('valid token refused by the server is not called expired', () => {
     assert.strictEqual(t.isTokenExpired(valid, now), false);

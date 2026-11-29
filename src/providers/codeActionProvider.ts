@@ -46,7 +46,7 @@ export class O360CodeActionProvider implements vscode.CodeActionProvider {
         // 1. View Fix Recommendation (primary action)
         if (vuln.recommendation) {
             const fixAction = new vscode.CodeAction(
-                `$(lightbulb) Fix: ${this.truncate(vuln.recommendation, 60)}`,
+                `Fix: ${this.truncate(this.oneLine(vuln.recommendation), 60)}`,
                 vscode.CodeActionKind.QuickFix
             );
             fixAction.diagnostics = [diagnostic];
@@ -62,7 +62,7 @@ export class O360CodeActionProvider implements vscode.CodeActionProvider {
         // 2. Explain Vulnerability
         if (vuln.effect || vuln.vulnerability) {
             const explainAction = new vscode.CodeAction(
-                `$(book) Explain: ${vuln.title}`,
+                `Explain: ${vuln.title}`,
                 vscode.CodeActionKind.QuickFix
             );
             explainAction.diagnostics = [diagnostic];
@@ -79,7 +79,7 @@ export class O360CodeActionProvider implements vscode.CodeActionProvider {
             const refs = vuln.references.split('|').map(r => r.trim()).filter(r => r);
             if (refs.length > 0) {
                 const refAction = new vscode.CodeAction(
-                    `$(link-external) View References`,
+                    `View References`,
                     vscode.CodeActionKind.QuickFix
                 );
                 refAction.diagnostics = [diagnostic];
@@ -94,7 +94,7 @@ export class O360CodeActionProvider implements vscode.CodeActionProvider {
 
         // 4. Suppress for this line
         const suppressAction = new vscode.CodeAction(
-            `$(eye-closed) Suppress this finding`,
+            `Suppress this finding`,
             vscode.CodeActionKind.QuickFix
         );
         suppressAction.diagnostics = [diagnostic];
@@ -107,7 +107,7 @@ export class O360CodeActionProvider implements vscode.CodeActionProvider {
 
         // 5. Mark as false positive
         const fpAction = new vscode.CodeAction(
-            `$(x) Mark as false positive`,
+            `Mark as false positive`,
             vscode.CodeActionKind.QuickFix
         );
         fpAction.diagnostics = [diagnostic];
@@ -119,6 +119,11 @@ export class O360CodeActionProvider implements vscode.CodeActionProvider {
         actions.push(fpAction);
 
         return actions;
+    }
+
+    // Menu titles are plain text: drop list bullets and line breaks of the recommendation.
+    private oneLine(str: string): string {
+        return str.replace(/\\r|\\n|[\r\n]+/g, ' ').replace(/^[\s\u2022\-*]+/, '').replace(/\s+/g, ' ').trim();
     }
 
     private truncate(str: string, maxLen: number): string {

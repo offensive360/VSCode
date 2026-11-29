@@ -2,6 +2,19 @@
 
 All notable changes to the O360 SAST extension will be documented in this file.
 
+## [1.1.14] - 2026-11-29
+
+### Fixed
+- The Security Findings view and the scan summary list Critical findings first. They were shown after Medium.
+- A finding marked as false positive stays hidden in later scans. It came back with the next scan.
+- Suppressed findings are matched the same way on Windows, macOS and Linux, so a shared `.SASTO360/sastIgnore` file works for the whole team. Findings that share one position can be suppressed one by one.
+- The Quick Fix menu shows plain action names. The icon codes were displayed as text.
+- The hover summary shows its shield icon, and the title of a finding is shown once when the description repeats it.
+
+### Changed
+- The Endpoint setting and the README describe the server address as the address you open the dashboard with. The earlier example with port 1800 does not apply to current servers.
+- The README has a section for servers with an internal certificate, a table for common messages and new screenshots taken on Windows.
+
 ## [1.1.13] - 2026-10-02
 
 ### Fixed

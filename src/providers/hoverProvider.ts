@@ -47,13 +47,14 @@ export class O360HoverProvider implements vscode.HoverProvider {
         const md = new vscode.MarkdownString();
         md.isTrusted = true;
         md.supportHtml = true;
+        md.supportThemeIcons = true;
 
         // Severity badge
         md.appendMarkdown(`### $(shield) ${vuln.title}\n\n`);
         md.appendMarkdown(`**Severity:** \`${vuln.riskLevel}\` &nbsp; **Type:** \`${vuln.type}\`\n\n`);
 
         // Description
-        if (vuln.vulnerability) {
+        if (vuln.vulnerability && vuln.vulnerability.trim().toLowerCase() !== (vuln.title || '').trim().toLowerCase()) {
             md.appendMarkdown(`${this.cleanText(vuln.vulnerability)}\n\n`);
         }
 

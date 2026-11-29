@@ -8,7 +8,9 @@ vsc-extension-quickstart.md
 **/node_modules/**
 **/.DS_Store
 *.ts
-!out/**
+!out/extension.js
 
 test/**
 out/*.test-bundle.js
+.github/**
+images/screenshot-*.png

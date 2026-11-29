@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
-import { COMMANDS, VIEWS, EXTENSION_NAME, DIAGNOSTIC_SOURCE } from './constants';
+import { COMMANDS, VIEWS, EXTENSION_NAME, DIAGNOSTIC_SOURCE, SEVERITY_ORDER } from './constants';
 import { VulnerabilityItem } from './types';
 import { ScanService } from './services/scanService';
 import { FileService } from './services/fileService';
@@ -70,6 +70,7 @@ export function activate(context: vscode.ExtensionContext) {
             diagnosticManager.processVulnerabilities(vulns, basePath);
             const counts = diagnosticManager.getCountBySeverity();
             const summary = Array.from(counts.entries())
+                .sort(([a], [b]) => (SEVERITY_ORDER[a] ?? 99) - (SEVERITY_ORDER[b] ?? 99))
                 .map(([level, count]) => `${count} ${level}`)
                 .join(', ');
             vscode.window.showWarningMessage(`${EXTENSION_NAME}: Found ${vulns.length} findings (${summary})`);

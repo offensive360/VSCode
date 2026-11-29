@@ -6,7 +6,7 @@
  */
 
 const NEW_TOKEN =
-    'Generate a new token in the O360 console under Settings → Access Tokens and paste it in ' +
+    'Generate a new token in the O360 console under Settings → Token and paste it in ' +
     'the O360 SAST settings (File → Preferences → Settings → "O360: Access Token").';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -50,7 +50,7 @@ export function rejectedMessage(status: number, body: unknown, token: string | u
             (exp ? ` The token itself is dated valid until ${formatDate(exp)}.` : '') + ` ${NEW_TOKEN}`;
     }
     if (status === 403) {
-        return 'The server refused this request (HTTP 403). Use an access token generated under Settings → Access Tokens ' +
+        return 'The server refused this request (HTTP 403). Use an access token generated under Settings → Token ' +
             'in the O360 console; a login session cannot be used here.';
     }
     return `The server returned HTTP ${status}. Check the endpoint and the access token.`;

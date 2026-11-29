@@ -79,7 +79,7 @@ export class DiagnosticManager {
             vuln.riskLevel = normalizeRiskLevel(vuln.riskLevel as any);
         }
 
-        const ignoreEntries = this.fileService.readIgnoreEntries();
+        const ignoreEntries = this.fileService.readIgnoreKeys();
         const fileDiagnostics = new Map<string, { diagnostics: vscode.Diagnostic[]; items: VulnerabilityItem[] }>();
 
         // Sort vulnerabilities by file path for consistent grouping
@@ -92,16 +92,24 @@ export class DiagnosticManager {
             // Check ignore list
             const relativePath = this.fileService.getRelativePath(absolutePath);
             const ignoreKey = this.fileService.buildIgnoreKey(relativePath, line, column, vuln.title);
-            if (ignoreEntries.has(ignoreKey)) {
-                continue;
-            }
 
             // Handle duplicate positions
             const dupOffset = this.getDuplicateOffset(sorted, vuln);
 
+            // A suppression is stored with the displayed column, which is shifted for findings that share one position.
+            const shownKey = this.fileService.buildIgnoreKey(relativePath, line, column + dupOffset, vuln.title);
+            if (ignoreEntries.has(this.fileService.canonicalIgnoreKey(ignoreKey)) ||
+                ignoreEntries.has(this.fileService.canonicalIgnoreKey(shownKey))) {
+                continue;
+            }
+
             const range = new vscode.Range(line, column + dupOffset, line, column + dupOffset);
             const severity = this.mapSeverity(vuln.riskLevel);
-            const message = `[${vuln.title}] ${vuln.vulnerability}`;
+            // Show the title once when the server sends the same text as description.
+            const detail = (vuln.vulnerability || '').trim();
+            const message = !detail || detail.toLowerCase() === (vuln.title || '').trim().toLowerCase()
+                ? `${vuln.title}`
+                : `[${vuln.title}] ${detail}`;
 
             const diagnostic = new vscode.Diagnostic(range, message, severity);
             diagnostic.source = DIAGNOSTIC_SOURCE;

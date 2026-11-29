@@ -1,100 +1,108 @@
 # O360 SAST for Visual Studio Code
 
-Enterprise static application security testing (SAST) — find and fix vulnerabilities directly in your editor. O360 SAST uses deep source code analysis with proprietary virtual compilers that understand code semantics, catching security flaws that go beyond surface-level pattern matching.
+Static application security testing in your editor. The extension sends the code you choose to your Offensive 360 server, shows the findings on the affected lines and explains how to fix each one.
 
-![Security Findings Panel](https://raw.githubusercontent.com/offensive360/VSCode/master/images/screenshot-findings-panel.png)
+![Finding with fix recommendation](images/screenshot-detail-panel.png)
 
-## Features
+## What you need
 
-### Scan from Anywhere
-- **Scan File** — Right-click any file in the explorer or editor
-- **Scan Folder** — Right-click any folder in the explorer
-- **Scan Workspace** — Scan your entire project with one click
-- **Auto-scan on Save** — Optionally scan files automatically when saved
+- Visual Studio Code 1.75 or later on Windows, macOS or Linux
+- The address of your Offensive 360 server (on-premises or hosted)
+- An access token, created in the O360 dashboard under **Settings > Token**
 
-### Rich Vulnerability Display
-- **Inline Diagnostics** — Vulnerabilities appear as squiggly underlines directly in your code
-- **Severity Mapping** — Critical/High → Error (red), Medium → Warning (yellow), Low → Info (blue)
-- **Hover Details** — Hover over any finding to see severity, description, impact, and recommendation
-- **Status Bar** — Always see the total count of findings at a glance
+## Install
 
-![Scan in Progress](https://raw.githubusercontent.com/offensive360/VSCode/master/images/screenshot-scan-started.png)
+**From the Marketplace:** open the Extensions view (`Ctrl+Shift+X`), search for **O360 SAST** and select **Install**.
 
-### Dedicated Sidebar Panel
-- **Security Findings Tree** — Browse findings organized by severity and file
-- **Click to Navigate** — Click any finding to jump to the exact line in your code
-- **Scan & Refresh** — Quick scan and refresh buttons in the panel header
+**From a file (computers without Marketplace access):** download the `.vsix` file from the [releases page](https://github.com/offensive360/VSCode/releases/latest), open the Extensions view, select **...** and then **Install from VSIX...**.
 
-### Code Actions (Quick Fix Menu)
-Right-click any highlighted vulnerability to access:
-- **Fix Recommendation** — View the recommended fix with full details in a side panel
-- **Explain Vulnerability** — Understand the vulnerability's impact and description
-- **View References** — Open OWASP, CWE, and other reference links
-- **Suppress Finding** — Add to `.SASTO360/sastIgnore` to hide from future scans
-- **Mark as False Positive** — Suppress with a reason tag for audit tracking
-- **Clear All Findings** — Remove all diagnostics from the editor
+## Set up
 
-### Vulnerability Detail Panel
-A rich side panel with tabbed navigation:
-- **Vulnerability Details** — Full description, impact analysis, and affected code snippet
-- **How to Fix** — Specific fix recommendations from the O360 knowledge base
-- **References** — Clickable links to security references (OWASP, CWE, etc.)
+1. Open **Settings** (`Ctrl+,`, on macOS `Cmd+,`) and search for `O360`.
+2. **Endpoint:** the address you open the O360 dashboard with, for example `https://sast.example.com`.
+3. **Access Token:** paste the token from the dashboard.
 
-### Multiple Scan Types
-- **Code Vulnerabilities** — 20+ language engines (C#, Java, JavaScript, Python, PHP, Go, Ruby, and more)
-- **Dependency Scanning (SCA)** — Known CVEs in third-party libraries
-- **License Compliance** — Open source license risk detection
-- **Malware Detection** — YARA-based malware scanning
+![Extension settings](images/screenshot-settings.png)
 
-![Scan Complete — 8 Findings](https://raw.githubusercontent.com/offensive360/VSCode/master/images/screenshot-findings.png)
+### Servers with an internal certificate
 
-## Getting Started
+On-premises servers often use a certificate that is self-signed or issued by an internal certificate authority. If the extension reports that the certificate is not trusted, switch on **O360: Allow Self Signed Certs**, or ask your administrator to install the issuing certificate on your computer.
 
-### Prerequisites
-- An O360 SAST server instance (on-premises or cloud)
-- An API access token (generated from the O360 dashboard)
+![Certificate setting](images/screenshot-settings-certificate.png)
 
-### Configuration
+## Run a scan
 
-1. Open **Settings** (`Cmd+,` / `Ctrl+,`)
-2. Search for `O360`
-3. Set your **Endpoint** (e.g., `https://your-server.com:1800`)
-4. Set your **Access Token** (generated from O360 dashboard → Settings → Tokens)
+1. Open your project folder in VS Code.
+2. Press `F1` and run **O360 SAST: Scan Workspace**. You can also right-click a file or a folder in the Explorer and select **O360 SAST: Scan File** or **O360 SAST: Scan Folder**.
+3. A notification shows the progress. The status bar shows **O360 SAST: Scanning...** until the result arrives.
 
-![Settings Page](https://raw.githubusercontent.com/offensive360/VSCode/master/images/screenshot-settings.png)
+![Scan started](images/screenshot-scan-started.png)
 
-### First Scan
+When the scan has finished, a summary appears and the findings are listed in the **Problems** panel.
 
-1. Open a project in VS Code
-2. Right-click in the explorer → **O360 SAST: Scan Workspace**
-3. Wait for the scan to complete (progress shown in notification)
-4. Review findings in the **Security Findings** sidebar panel
-5. Click any finding to navigate to the vulnerable code
-6. Use the Quick Fix menu (lightbulb) for fix recommendations
+![Scan finished](images/screenshot-findings.png)
 
-![Code with Inline Squiggles](https://raw.githubusercontent.com/offensive360/VSCode/master/images/screenshot-code-squiggles.png)
+## Review the findings
+
+**Security Findings view.** The O360 SAST icon in the Activity Bar opens a tree of all findings, grouped by severity and file. Select a finding to open the file on the affected line.
+
+![Security Findings view](images/screenshot-findings-panel.png)
+
+**In the code.** Affected lines are underlined. Critical and High findings are shown as errors, Medium as warnings, Low as information. Hover over an underlined line for a summary.
+
+![Hover summary](images/screenshot-hover-tooltip.png)
+
+**Quick Fix menu.** Place the cursor on a finding and press `Ctrl+.` (or select the light bulb).
+
+![Quick Fix menu](images/screenshot-quick-fix.png)
+
+| Action | Result |
+|--------|--------|
+| Fix | Opens the fix recommendation in a side panel |
+| Explain | Opens the description and impact of the finding |
+| View References | Opens the reference links (OWASP, CWE and others) |
+| Suppress this finding | Hides the finding in later scans |
+| Mark as false positive | Hides the finding and records the reason |
+
+**Detail panel.** Three tabs: **Vulnerability Details**, **How to Fix** and **References**, together with the affected code.
+
+## What is scanned
+
+- **Code:** C#, Java, JavaScript, TypeScript, Python, PHP, Go, Ruby, Kotlin, Swift, Objective-C, Dart, C and C++, Apex and more
+- **Dependencies:** known vulnerabilities in third-party packages (on by default)
+- **Licences:** open source licence risks (optional)
+- **Malware:** optional
+
+The extension sends a compressed copy of the selected file or folder to your own O360 server over the address you configured. Binary, media and package files are left out.
 
 ## Settings
 
 | Setting | Default | Description |
 |---------|---------|-------------|
-| `o360.endpoint` | — | O360 SAST server URL |
-| `o360.accessToken` | — | API access token |
-| `o360.autoScanOnSave` | `false` | Auto-scan files on save |
-| `o360.scanDependencies` | `true` | Include SCA scanning |
-| `o360.scanLicenses` | `false` | Include license scanning |
-| `o360.scanMalware` | `false` | Include malware scanning |
-| `o360.showInlineDetails` | `true` | Show hover details |
+| `o360.endpoint` | empty | Address of your O360 server |
+| `o360.accessToken` | empty | Access token from the dashboard |
+| `o360.allowSelfSignedCerts` | `false` | Accept a server certificate that this computer does not trust |
+| `o360.autoScanOnSave` | `false` | Scan a file each time it is saved |
+| `o360.scanDependencies` | `true` | Include the dependency scan |
+| `o360.scanLicenses` | `false` | Include the licence scan |
+| `o360.scanMalware` | `false` | Include the malware scan |
+| `o360.showInlineDetails` | `true` | Show the summary on hover |
 
-## Suppression
+## Suppressed findings
 
-Findings can be suppressed per-line using the Quick Fix menu. Suppressed entries are stored in `.SASTO360/sastIgnore` in your workspace root. You can commit this file to share suppressions across your team.
+Findings suppressed from the Quick Fix menu are stored in `.SASTO360/sastIgnore` in the workspace folder. Commit this file to share the suppressions with your team.
 
-## Supported Languages
+## If something does not work
 
-C#, Java, JavaScript, TypeScript, Python, PHP, Go, Ruby, Kotlin, Swift, Objective-C, Dart/Flutter, C/C++, Apex, and more — powered by O360's proprietary deep analysis engines and AI-assisted scanning.
+| Message | What to do |
+|---------|------------|
+| The server certificate is not trusted | Switch on **O360: Allow Self Signed Certs**, or install the issuing certificate on your computer |
+| The access token has expired, or was refused | Create a new token in the dashboard under **Settings > Token** and paste it into the settings |
+| The server cannot be reached | Check the **Endpoint** value: it is the address you open the dashboard with. Check VPN and proxy |
+
+The **Output** panel has a channel named **O360 SAST** with the steps of each scan.
 
 ## Support
 
 - Issues: [GitHub Issues](https://github.com/offensive360/VSCode/issues)
-- Documentation: [O360 SAST Docs](https://www.offensive360.com)
+- Website: [offensive360.com](https://www.offensive360.com)
