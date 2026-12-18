@@ -2,6 +2,12 @@
 
 All notable changes to the O360 SAST extension will be documented in this file.
 
+## [1.1.15] - 2026-12-18
+
+### Fixed
+- Symbolic links are no longer followed when a project is packed for scanning. A link inside the project, to a file or to a folder, is left out, and only files that really lie inside the folder you scan are sent. Before, a link was packed with the content it pointed to, also when that content was outside the project.
+- Scan File on a symbolic link shows a message and sends nothing.
+
 ## [1.1.14] - 2026-11-29
 
 ### Fixed

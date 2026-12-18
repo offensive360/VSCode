@@ -21,15 +21,18 @@ export class FileService {
     async countScannableFiles(dirPath: string): Promise<number> {
         if (!dirPath) return 0;
         try { if (!fs.existsSync(dirPath)) return 0; } catch { return 0; }
+        let inFolder: (filePath: string) => boolean;
+        try { inFolder = this.insideFolder(dirPath); } catch { return 0; }
         let count = 0;
         const walk = (dir: string) => {
             let entries: fs.Dirent[];
             try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
             for (const entry of entries) {
                 const fullPath = path.join(dir, entry.name);
+                // isDirectory() is false for a symbolic link, so a linked directory is never entered.
                 if (entry.isDirectory()) {
                     if (!isExcludedFolder(entry.name)) walk(fullPath);
-                } else if (this.shouldInclude(fullPath)) {
+                } else if (this.shouldInclude(fullPath, inFolder)) {
                     count++;
                 }
             }
@@ -44,18 +47,22 @@ export class FileService {
      * Returns the path to the temp zip file — caller must delete after use.
      */
     async zipDirectoryToFile(dirPath: string): Promise<{ zipPath: string; fileCount: number; sizeMb: number }> {
+        // Symbolic links and anything outside this folder are neither counted nor packed.
+        const inFolder = this.insideFolder(dirPath);
+
         // Count and validate files first
         let fileCount = 0;
         const countFiles = (dir: string) => {
             const entries = fs.readdirSync(dir, { withFileTypes: true });
             for (const entry of entries) {
                 const fullPath = path.join(dir, entry.name);
+                // isDirectory() is false for a symbolic link, so a linked directory is never entered.
                 if (entry.isDirectory()) {
                     // Pattern-based exclusion (handles Backup, Backup1..N, BackupN, etc.)
                     if (!isExcludedFolder(entry.name)) {
                         countFiles(fullPath);
                     }
-                } else if (this.shouldInclude(fullPath)) {
+                } else if (this.shouldInclude(fullPath, inFolder)) {
                     fileCount++;
                 }
             }
@@ -77,7 +84,7 @@ export class FileService {
 
         // Create zip using zip-dir (returns Buffer), then write to temp file
         const buffer: Buffer = await zipdir(dirPath, {
-            filter: (filePath: string) => this.shouldInclude(filePath)
+            filter: (filePath: string) => this.shouldInclude(filePath, inFolder)
         });
 
         const zipPath = path.join(os.tmpdir(), `o360_${crypto.randomUUID()}.zip`);
@@ -93,17 +100,23 @@ export class FileService {
      * Returns in-memory Buffer — use zipDirectoryToFile for large projects.
      */
     async zipDirectory(dirPath: string): Promise<Buffer> {
-        return zipdir(dirPath, { filter: (filePath: string) => this.shouldInclude(filePath) });
+        const inFolder = this.insideFolder(dirPath);
+        return zipdir(dirPath, { filter: (filePath: string) => this.shouldInclude(filePath, inFolder) });
     }
 
     /**
-     * Zip a single file into a buffer.
+     * Zip a single file into a buffer. A symbolic link is not followed, so it cannot be scanned.
      */
     async zipSingleFile(filePath: string): Promise<{ buffer: Buffer; relativeName: string }> {
         const dir = path.dirname(filePath);
         const fileName = path.basename(filePath);
+        if (fs.lstatSync(filePath).isSymbolicLink()) {
+            throw new Error(`${fileName} is a symbolic link. Links are not followed, so this file is not sent for scanning.`);
+        }
+        const inFolder = this.insideFolder(dir);
         const buffer = await zipdir(dir, {
             filter: (p: string) => {
+                if (!inFolder(p)) { return false; }
                 const base = path.basename(p);
                 return base === fileName || fs.statSync(p).isDirectory();
             }
@@ -112,11 +125,46 @@ export class FileService {
     }
 
     /**
+     * Check used while one folder is packed. The returned function is true for a path that is not a
+     * symbolic link and really lies inside that folder. A link is left out whether it points to a
+     * file or to a directory, so a scan never sends content from outside the folder. A path that
+     * cannot be checked is left out as well.
+     */
+    private insideFolder(dirPath: string): (filePath: string) => boolean {
+        const root = fs.realpathSync(dirPath);
+        const checked = new Map<string, boolean>(); // directory -> its real location is inside root
+        return (filePath: string) => {
+            try {
+                if (fs.lstatSync(filePath).isSymbolicLink()) {
+                    return false;
+                }
+                // Not a link itself, so it lies where its directory really is: resolve each directory once.
+                const dir = path.dirname(filePath);
+                let inside = checked.get(dir);
+                if (inside === undefined) {
+                    const rel = path.relative(root, fs.realpathSync(dir));
+                    inside = rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel);
+                    checked.set(dir, inside);
+                }
+                return inside;
+            } catch {
+                return false;
+            }
+        };
+    }
+
+    /**
      * Check if a file should be included in the scan zip.
      * Case-insensitive on BOTH extension and directory parts so we match
      * VS plugin behaviour (e.g. Backup1/ == backup1/).
+     * inFolder is the check made by insideFolder() for the folder being packed.
      */
-    private shouldInclude(filePath: string): boolean {
+    private shouldInclude(filePath: string, inFolder: (filePath: string) => boolean): boolean {
+        // Symbolic links and anything outside the folder being packed are never sent.
+        if (!inFolder(filePath)) {
+            return false;
+        }
+
         const ext = path.extname(filePath).toLowerCase();
         if (EXCLUDED_EXTENSIONS.has(ext)) {
             return false;

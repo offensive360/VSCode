@@ -73,7 +73,7 @@ When the scan has finished, a summary appears and the findings are listed in the
 - **Licences:** open source licence risks (optional)
 - **Malware:** optional
 
-The extension sends a compressed copy of the selected file or folder to your own O360 server over the address you configured. Binary, media and package files are left out.
+The extension sends a compressed copy of the selected file or folder to your own O360 server over the address you configured. Binary, media and package files are left out. Symbolic links are not followed: a link inside the folder is left out.
 
 ## Settings
 
